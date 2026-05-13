@@ -1,0 +1,393 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Retro Console Pro - Galactic Invasion 5 Levels</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            background-color: #121212;
+            font-family: 'Press Start 2P', cursive;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        .console-body {
+            background: linear-gradient(145deg, #444, #222);
+            border-radius: 40px;
+            padding: 30px;
+            box-shadow: 0 30px 60px rgba(0,0,0,0.8), inset 0 2px 10px rgba(255,255,255,0.1);
+            border: 6px solid #1a1a1a;
+            position: relative;
+        }
+
+        .screen-container {
+            background: #000;
+            padding: 10px;
+            border-radius: 20px;
+            border: 8px solid #333;
+            box-shadow: inset 0 0 40px rgba(0,0,0,1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        #game-canvas {
+            display: block;
+            width: 100%;
+            max-width: 340px;
+            background: #050805;
+            image-rendering: pixelated;
+        }
+
+        .crt-effect {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.15) 50%);
+            background-size: 100% 3px;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.4;
+        }
+
+        .button-red {
+            width: 70px; height: 70px;
+            background: radial-gradient(circle, #ff4d4d 0%, #990000 100%);
+            border-radius: 50%;
+            border: none;
+            border-bottom: 5px solid #440000;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            cursor: pointer;
+        }
+
+        .button-red:active { transform: translateY(2px); border-bottom-width: 2px; }
+
+        .d-pad-btn {
+            width: 40px; height: 40px;
+            background: #2a2a2a;
+            color: #777;
+            border-radius: 5px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 14px;
+            border-bottom: 3px solid #111;
+        }
+
+        .d-pad-btn:active { background: #1a1a1a; transform: translateY(1px); }
+
+        .shop-item {
+            background: #1a1a1a;
+            border: 2px solid #444;
+            padding: 8px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .shop-item:hover { border-color: #0f0; }
+        .shop-item.disabled { opacity: 0.5; cursor: not-allowed; border-color: #f00; }
+
+        .shake { animation: screenShake 0.2s ease-in-out; }
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0,0); }
+            25% { transform: translate(-4px, 4px); }
+            50% { transform: translate(4px, -4px); }
+        }
+
+        .level-up-text {
+            animation: levelUpFade 2s forwards;
+            position: absolute;
+            top: 40%; width: 100%; text-align: center;
+            color: #fff; font-size: 12px; z-index: 50;
+        }
+        @keyframes levelUpFade {
+            0% { opacity: 0; transform: scale(0.5); }
+            20% { opacity: 1; transform: scale(1.1); }
+            80% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: translateY(-50px); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="console-body w-full max-w-sm" id="console">
+        <div class="flex justify-between items-center mb-4 px-2">
+            <span class="text-[8px] text-gray-500 font-bold">GALAXY DEFENDER V5</span>
+            <div id="led" class="w-2 h-2 bg-red-600 rounded-full shadow-[0_0_8px_red]"></div>
+        </div>
+
+        <div class="screen-container">
+            <div class="crt-effect"></div>
+            <canvas id="game-canvas"></canvas>
+
+            <div id="start-menu" class="absolute inset-0 z-20 bg-black flex flex-col items-center justify-center p-4">
+                <h1 class="text-blue-500 text-lg mb-6 tracking-widest text-center">GALAXY ELITE</h1>
+                <div class="text-[8px] text-white animate-pulse text-center">PRESIONA START</div>
+                <div id="credits-display" class="text-yellow-400 text-[8px] mt-10">CREDITOS: 0</div>
+            </div>
+
+            <div id="shop-menu" class="absolute inset-0 z-30 bg-gray-900 hidden flex flex-col p-4 overflow-y-auto">
+                <h2 class="text-blue-400 text-sm mb-4 text-center border-b border-blue-900 pb-2">HANGAR DE MEJORAS</h2>
+                <div class="flex justify-between text-yellow-400 text-[8px] mb-4">
+                    <span>CREDITOS:</span>
+                    <span id="shop-credits">0</span>
+                </div>
+                <div id="upgrade-list" class="flex-1"></div>
+                <button onclick="closeShop()" class="bg-green-600 text-white text-[8px] py-3 mt-2 rounded">VOLVER A MISION</button>
+            </div>
+
+            <div id="game-over" class="absolute inset-0 z-20 bg-red-950/90 hidden flex flex-col items-center justify-center p-4 text-center">
+                <h2 id="end-title" class="text-white text-sm mb-2 tracking-tighter">FIN DEL JUEGO</h2>
+                <p id="final-score" class="text-yellow-400 text-[10px] mb-4">PUNTAJE: 0</p>
+                <button onclick="openShop()" class="bg-blue-600 text-white text-[8px] px-4 py-3 mb-2 rounded w-full">IR A LA TIENDA</button>
+                <button onclick="startGame()" class="bg-white text-black text-[8px] px-4 py-3 rounded w-full">REINTENTAR</button>
+            </div>
+            
+            <div id="level-alert" class="hidden pointer-events-none"></div>
+        </div>
+
+        <div class="mt-10 flex justify-between items-center px-2">
+            <div class="grid grid-cols-3 gap-1">
+                <div></div><button id="btn-up" class="d-pad-btn">▲</button><div></div>
+                <button id="btn-left" class="d-pad-btn">◀</button><div class="w-10 h-10 bg-black/20"></div><button id="btn-right" class="d-pad-btn">▶</button>
+                <div></div><button id="btn-down" class="d-pad-btn">▼</button><div></div>
+            </div>
+            <div class="flex flex-col gap-4">
+                <button id="btn-start" class="w-12 h-3 bg-gray-600 rounded-full border-b-2 border-black active:bg-gray-700"></button>
+                <span class="text-[6px] text-gray-500 text-center">START</span>
+            </div>
+            <div class="flex flex-col items-center">
+                <button id="btn-fire" class="button-red"></button>
+                <span class="text-[8px] mt-2 text-gray-500">DISPARO</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const consoleEl = document.getElementById('console');
+        
+        canvas.width = 300;
+        canvas.height = 400;
+
+        let totalCredits = 0;
+        let upgrades = {
+            shield: { name: "ESCUDO+", level: 0, max: 5, cost: 500, desc: "Vidas extra" },
+            speed: { name: "MOTORES", level: 0, max: 5, cost: 300, desc: "Movimiento rápido" },
+            fireRate: { name: "PLASMA", level: 0, max: 5, cost: 800, desc: "Disparo veloz" }
+        };
+
+        function renderShop() {
+            const list = document.getElementById('upgrade-list');
+            document.getElementById('shop-credits').innerText = totalCredits;
+            list.innerHTML = '';
+            for (let key in upgrades) {
+                const item = upgrades[key];
+                const isMax = item.level >= item.max;
+                const canAfford = totalCredits >= item.cost;
+                list.innerHTML += `
+                    <div class="shop-item ${isMax || !canAfford ? 'disabled' : ''}" onclick="buyUpgrade('${key}')">
+                        <div class="flex justify-between text-[8px] mb-1">
+                            <span class="text-white">${item.name} [Lvl ${item.level}]</span>
+                            <span class="text-yellow-400">${isMax ? 'MAX' : '$'+item.cost}</span>
+                        </div>
+                        <div class="text-[6px] text-gray-400">${item.desc}</div>
+                    </div>
+                `;
+            }
+        }
+
+        function buyUpgrade(key) {
+            const item = upgrades[key];
+            if (item.level < item.max && totalCredits >= item.cost) {
+                totalCredits -= item.cost;
+                item.level++;
+                item.cost = Math.floor(item.cost * 1.6);
+                playSound(800, 'square', 0.2);
+                renderShop();
+            } else {
+                playSound(150, 'sawtooth', 0.1);
+            }
+        }
+
+        function openShop() {
+            document.getElementById('game-over').style.display = 'none';
+            document.getElementById('shop-menu').style.display = 'flex';
+            renderShop();
+        }
+
+        function closeShop() {
+            document.getElementById('shop-menu').style.display = 'none';
+            document.getElementById('start-menu').style.display = 'flex';
+            document.getElementById('credits-display').innerText = `CREDITOS: ${totalCredits}`;
+        }
+
+        let gameState = 'MENU';
+        let score = 0;
+        let currentLevel = 1;
+        let lives = 7; // ACTUALIZADO: Comenzamos con 7 vidas
+        let frameCount = 0;
+        let shakeTime = 0;
+        let levelTransition = false;
+
+        const player = { 
+            x: 140, y: 340, w: 30, h: 36, speed: 4, 
+            bullets: [], invincible: 0,
+            wingmen: [
+                { offsetX: -35, offsetY: 20, x: 105, y: 360 },
+                { offsetX: 35, offsetY: 20, x: 175, y: 360 }
+            ]
+        };
+
+        let enemies = [];
+        let enemyBullets = [];
+        let particles = [];
+        let boss = null;
+        const keys = {};
+
+        let audioCtx = null;
+        function playSound(freq, type, duration, vol = 0.1) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            try {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch(e) {}
+        }
+
+        function spawnExplosion(x, y, color, count = 8, size = 3) {
+            for(let i=0; i<count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    color,
+                    size: size + Math.random() * 2
+                });
+            }
+        }
+
+        function showAlert(text) {
+            const el = document.getElementById('level-alert');
+            el.className = "level-up-text";
+            el.innerText = text;
+            el.style.display = 'block';
+            setTimeout(() => el.style.display = 'none', 2000);
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING' || levelTransition) return;
+
+            frameCount++;
+            if (player.invincible > 0) player.invincible--;
+
+            const currentSpeed = player.speed + upgrades.speed.level;
+            
+            // ACTUALIZADO: Intervalo de disparo base más corto para mayor velocidad
+            const fireInterval = Math.max(2, 6 - (upgrades.fireRate.level * 1.0));
+
+            if (keys['Up'] || keys['ArrowUp']) player.y -= currentSpeed;
+            if (keys['Down'] || keys['ArrowDown']) player.y += currentSpeed;
+            if (keys['Left'] || keys['ArrowLeft']) player.x -= currentSpeed;
+            if (keys['Right'] || keys['ArrowRight']) player.x += currentSpeed;
+
+            player.x = Math.max(5, Math.min(canvas.width - player.w - 5, player.x));
+            player.y = Math.max(canvas.height/2, Math.min(canvas.height - player.h - 10, player.y));
+
+            player.wingmen.forEach(w => {
+                const targetX = player.x + w.offsetX;
+                const targetY = player.y + w.offsetY;
+                w.x += (targetX - w.x) * 0.15;
+                w.y += (targetY - w.y) * 0.15;
+            });
+
+            if (keys['Fire'] || keys['Space'] || keys['KeyZ']) {
+                if (frameCount % Math.floor(fireInterval) === 0) {
+                    player.bullets.push({ x: player.x + player.w/2 - 2, y: player.y, w: 4, h: 12 });
+                    player.wingmen.forEach(w => {
+                        player.bullets.push({ x: w.x + 3, y: w.y, w: 2, h: 8, isSmall: true });
+                    });
+                    playSound(600, 'square', 0.1);
+                }
+            }
+
+            // Actualización de balas
+            for (let i = player.bullets.length - 1; i >= 0; i--) {
+                player.bullets[i].y -= 12; // Un poco más rápidas también
+                if (player.bullets[i].y < -20) player.bullets.splice(i, 1);
+            }
+
+            if (score >= (currentLevel * 2500) && !boss) {
+                spawnBoss();
+            }
+
+            if (boss) {
+                bossLogic();
+            }
+
+            if (!boss && frameCount % Math.max(10, (40 - currentLevel * 5)) === 0) {
+                enemies.push({
+                    x: Math.random() * (canvas.width - 32),
+                    y: -40, w: 32, h: 28,
+                    speed: 1.5 + (Math.random() * 1.5) + (currentLevel * 0.4),
+                    type: (Math.random() > 0.8) ? 'ELITE' : 'NORMAL',
+                    phase: Math.random() * Math.PI * 2
+                });
+            }
+
+            enemyCollision();
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            if (shakeTime > 0) {
+                shakeTime--;
+                consoleEl.classList.add('shake');
+            } else {
+                consoleEl.classList.remove('shake');
+            }
+        }
+
+        function spawnBoss() {
+            let bossHp = 150 + (currentLevel * 100);
+            boss = {
+                level: currentLevel,
+                x: canvas.width / 2 - 60, y: -150, w: 120, h: 80,
+                hp: bossHp, maxHp: bossHp, targetY: 50, dir: 1,
+                hitFlash: 0,
+                timer: 0
+            };
+            playSound(100, 'sawtooth', 0.8, 0.2);
+            showAlert(`JEFE: NIVEL ${currentLevel}`);
+        }
+
+        function bossLogic() {
+            if (!boss) return;
+            boss.timer++;
+            
+            if (boss.y < boss.targetY) {
+                boss.y += 1;
+            } else {
+                if (currentLevel < 3) {
+                    boss.x += boss.dir * 2;
+                } else if (currentLevel === 4) {
+                    if (frameCount % 120 < 40) { boss.x += boss.dir * 4; boss.invisible = false; }
+                    else { boss.invisible = true; }
+                }
